@@ -13,6 +13,7 @@ app.listen(process.env.PORT || 3000, () => console.log('Servidor web listo'));
 console.log('Chrome en:', puppeteer.executablePath());
 const client = new Client({
     authStrategy: new LocalAuth({ clientId: 'nowibot-codigo' }),
+    webVersionCache: { type: 'remote', remotePath: 'https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/2.3000.1017057930-alpha.html' },
     puppeteer: {
         headless: true,
         executablePath: puppeteer.executablePath(),
@@ -57,4 +58,4 @@ client.on('message', responder);
 client.on('message_create', responder);
 client.initialize();
 setTimeout(pedirCodigo, 15000);
-setInterval(() => { if (!codigoVinculacion || estado === 'Codigo listo') pedirCodigo(); }, 60000);
+setInterval(() => { if (estado === 'Codigo listo' || !codigoVinculacion) pedirCodigo(); }, 60000);

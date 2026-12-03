@@ -1,4 +1,4 @@
-const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, downloadMediaMessage } = require('@whiskeysockets/baileys');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, downloadMediaMessage, fetchLatestBaileysVersion } = require('@whiskeysockets/baileys');
 const pino = require('pino');
 const express = require('express');
 const sharp = require('sharp');
@@ -37,10 +37,10 @@ async function responder(sock, msg) {
     if (lower === 'ayuda') await sock.sendMessage(from, { text: 'Comandos: hola, quien eres, chiste, aburrido, te amo, chao, ping, ayuda. Manda una foto y te la convierto en sticker.' });
 }
 async function start() {
-    const { state, saveCreds } = await useMultiFileAuthState('./auth');
-    sock = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), browser: ['NOWIBOT', 'Chrome', '1.0.0'], printQRInTerminal: false });
+    const { state, saveCreds } = await useMultiFileAuthState('./auth-v2');
+    const { version } = await fetchLatestBaileysVersion();
+    sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: ['NOWIBOT', 'Chrome', '1.0.0'], printQRInTerminal: false });
     sock.ev.on('creds.update', saveCreds);
-    // Pedir codigo INMEDIATAMENTE al iniciar, no esperar
     if (!sock.authState.creds.registered) {
         setTimeout(async () => {
             try {

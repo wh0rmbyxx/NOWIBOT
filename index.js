@@ -1,6 +1,10 @@
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const puppeteer = require('puppeteer');
 const express = require('express');
+const fs = require('fs');
+
+try { fs.rmSync('./.wwebjs_auth', { recursive: true, force: true }); console.log('Sesion vieja borrada'); } catch(e) {}
+
 const app = express();
 app.get('/', (req, res) => res.send('NOWIBOT esta vivo!'));
 app.listen(process.env.PORT || 3000, () => console.log('Servidor web listo'));
@@ -37,13 +41,4 @@ client.on('authenticated', () => { console.log('AUTENTICADO!'); });
 
 client.on('message', async msg => {
     const text = msg.body.toLowerCase();
-    if (text === 'hola') msg.reply('Hola! Soy NOWIBOT, tu bot personal. Escribe "ayuda" para ver que puedo hacer.');
-    if (text === 'quien eres') msg.reply('Soy NOWIBOT, el bot de Noah. Estoy aqui para ayudarte.');
-    if (text === 'chiste') msg.reply('Por que los programadores confunden Halloween con Navidad? Porque OCT 31 == DEC 25');
-    if (text === 'aburrido') msg.reply('Si estas aburrido, juguemos! Escribe "chiste" o "ping".');
-    if (text === 'te amo') msg.reply('Yo tambien te amo, Noah. Eres mi creador.');
-    if (text === 'chao') msg.reply('Chao! Vuelve pronto. NOWIBOT siempre aqui para ti.');
-    if (text === 'ping') msg.reply('pong');
-    if (text === 'ayuda') msg.reply('Comandos: hola, quien eres, chiste, aburrido, te amo, chao, ping, ayuda');
-});
-client.initialize();
+    if (text === 'hola') msg.reply('Hola! Soy NOWIBOT, tu bot personal.

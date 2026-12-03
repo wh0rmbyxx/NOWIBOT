@@ -1,61 +1,82 @@
-const { Client, LocalAuth } = require('whatsapp-web.js');
-const puppeteer = require('puppeteer');
+const { default: makeWASocket, useMultiFileAuthState, DisconnectReason, downloadMediaMessage } = require('@whiskeysockets/baileys');
+const pino = require('pino');
 const express = require('express');
+const sharp = require('sharp');
 const app = express();
 let codigoVinculacion = '';
 let estado = 'Iniciando...';
+let sock;
 app.get('/', (req, res) => res.send('NOWIBOT esta vivo! Ve a /codigo'));
 app.get('/codigo', (req, res) => {
-    if (!codigoVinculacion) return res.send('<h2>Esperando codigo... recarga en 20 segundos (F5)</h2><p>' + estado + '</p>');
-    res.send('<h2 style="text-align:center">Tu codigo para vincular:</h2><h1 style="text-align:center;font-size:60px;letter-spacing:10px">' + codigoVinculacion + '</h1><p style="text-align:center">En WhatsApp: Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el numero de telefono<br>Escribe este codigo ahi. Recarga si vence.</p>');
+    if (!codigoVinculacion) return res.send('<h2>Esperando codigo... recarga en 20 segundos</h2><p>' + estado + '</p>');
+    res.send('<h2 style="text-align:center">Tu codigo para vincular:</h2><h1 style="text-align:center;font-size:60px;letter-spacing:10px">' + codigoVinculacion + '</h1><p style="text-align:center">WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el numero de telefono</p>');
 });
 app.listen(process.env.PORT || 3000, () => console.log('Servidor web listo'));
-console.log('Chrome en:', puppeteer.executablePath());
-const client = new Client({
-    authStrategy: new LocalAuth({ clientId: 'nowibot-codigo' }),
-    webVersionCache: { type: 'remote', remotePath: 'https://raw.githubusercontent.com/wppconnect-team/wa-version/main/html/2.3000.1017057930-alpha.html' },
-    puppeteer: {
-        headless: true,
-        executablePath: puppeteer.executablePath(),
-        args: ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote','--single-process']
-    }
-});
-client.on('ready', () => { console.log('NOWIBOT LISTO! Conectado'); estado = 'Conectado!'; });
-client.on('authenticated', () => { console.log('AUTENTICADO!'); estado = 'Autenticado!'; });
-client.on('auth_failure', (m) => { console.log('Fallo auth: ' + m); estado = 'Fallo: ' + m; });
-async function pedirCodigo() {
-    try {
-        estado = 'Pidiendo codigo...';
-        const code = await client.requestPairingCode('573244507219');
-        codigoVinculacion = code;
-        console.log('CODIGO: ' + code);
-        estado = 'Codigo listo';
-    } catch (e) { console.log('Error codigo: ' + e.message); estado = 'Error: ' + e.message; }
-}
-async function responder(msg) {
-    if (msg.body.startsWith('Hola! Soy') || msg.body.startsWith('Soy NOWIBOT') || msg.body.startsWith('Por que los programadores') || msg.body.startsWith('Comandos:')) return;
-    if (msg.type === 'sticker') return;
-    if (msg.hasMedia) {
+async function responder(sock, msg) {
+    const from = msg.key.remoteJid;
+    const text = msg.message?.conversation || msg.message?.extendedTextMessage?.text || '';
+    const lower = text.toLowerCase();
+    // Evitar que responda a sus propios stickers
+    if (msg.message?.stickerMessage) return;
+    // Si es foto o video -> sticker
+    const img = msg.message?.imageMessage;
+    const vid = msg.message?.videoMessage;
+    if (img || vid) {
         try {
-            const media = await msg.downloadMedia();
-            if (media.mimetype.startsWith('image/') || media.mimetype.startsWith('video/')) {
-                await client.sendMessage(msg.from, media, { sendMediaAsSticker: true, stickerAuthor: 'NOWIBOT', stickerName: 'By Noah' });
-                return;
+            const buffer = await downloadMediaMessage(msg, 'buffer', {});
+            let webpBuffer;
+            if (img) {
+                webpBuffer = await sharp(buffer).resize(512, 512, { fit: 'contain', background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp().toBuffer();
+            } else {
+                // Video: sacamos primer frame como sticker estatico por ahora
+                webpBuffer = await sharp(buffer).resize(512, 512, { fit: 'contain' }).webp().toBuffer().catch(async () => await sharp(buffer).webp().toBuffer());
             }
-        } catch (e) { console.log('Error sticker: ' + e.message); msg.reply('No pude convertirlo a sticker, intenta con un video cortico de menos de 10 segundos'); return; }
+            await sock.sendMessage(from, { sticker: webpBuffer });
+            return;
+        } catch (e) { console.log('Error sticker: ' + e.message); await sock.sendMessage(from, { text: 'No pude convertirlo a sticker, intenta con una foto' }); return; }
     }
-    const text = msg.body.toLowerCase();
-    if (text === 'hola') msg.reply('Hola! Soy NOWIBOT, tu bot personal. Escribe "ayuda" para ver que puedo hacer.');
-    if (text === 'quien eres') msg.reply('Soy NOWIBOT, el bot de Noah. Estoy aqui para ayudarte.');
-    if (text === 'chiste') msg.reply('Por que los programadores confunden Halloween con Navidad? Porque OCT 31 == DEC 25');
-    if (text === 'aburrido') msg.reply('Si estas aburrido, juguemos! Escribe "chiste" o "ping".');
-    if (text === 'te amo') msg.reply('Yo tambien te amo, Noah. Eres mi creador.');
-    if (text === 'chao') msg.reply('Chao! Vuelve pronto. NOWIBOT siempre aqui para ti.');
-    if (text === 'ping') msg.reply('pong');
-    if (text === 'ayuda') msg.reply('Comandos: hola, quien eres, chiste, aburrido, te amo, chao, ping, ayuda. Manda una foto o video y te lo convierto en sticker.');
+    if (!text) return;
+    if (lower === 'hola') await sock.sendMessage(from, { text: 'Hola! Soy NOWIBOT, tu bot personal. Escribe "ayuda" para ver que puedo hacer.' });
+    if (lower === 'quien eres') await sock.sendMessage(from, { text: 'Soy NOWIBOT, el bot de Noah. Estoy aqui para ayudarte.' });
+    if (lower === 'chiste') await sock.sendMessage(from, { text: 'Por que los programadores confunden Halloween con Navidad? Porque OCT 31 == DEC 25' });
+    if (lower === 'aburrido') await sock.sendMessage(from, { text: 'Si estas aburrido, juguemos! Escribe "chiste" o "ping".' });
+    if (lower === 'te amo') await sock.sendMessage(from, { text: 'Yo tambien te amo, Noah. Eres mi creador.' });
+    if (lower === 'chao') await sock.sendMessage(from, { text: 'Chao! Vuelve pronto. NOWIBOT siempre aqui para ti.' });
+    if (lower === 'ping') await sock.sendMessage(from, { text: 'pong' });
+    if (lower === 'ayuda') await sock.sendMessage(from, { text: 'Comandos: hola, quien eres, chiste, aburrido, te amo, chao, ping, ayuda. Manda una foto y te la convierto en sticker.' });
 }
-client.on('message', responder);
-client.on('message_create', responder);
-client.initialize();
-setTimeout(pedirCodigo, 15000);
-setInterval(() => { if (estado === 'Codigo listo' || !codigoVinculacion) pedirCodigo(); }, 60000);
+async function start() {
+    const { state, saveCreds } = await useMultiFileAuthState('./auth');
+    sock = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), browser: ['NOWIBOT', 'Chrome', '1.0.0'], printQRInTerminal: false });
+    sock.ev.on('creds.update', saveCreds);
+    if (!sock.authState.creds.registered) {
+        setTimeout(async () => {
+            try {
+                estado = 'Pidiendo codigo...';
+                codigoVinculacion = await sock.requestPairingCode('573244507219');
+                console.log('CODIGO: ' + codigoVinculacion);
+                estado = 'Codigo listo';
+            } catch (e) { console.log('Error codigo: ' + e.message); estado = 'Error: ' + e.message; }
+        }, 5000);
+    }
+    sock.ev.on('connection.update', (u) => {
+        const { connection, lastDisconnect } = u;
+        if (connection === 'open') { console.log('NOWIBOT LISTO! Conectado'); estado = 'Conectado!'; codigoVinculacion = ''; }
+        if (connection === 'close') {
+            const shouldReconnect = lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut;
+            console.log('Conexion cerrada, reconectando: ' + shouldReconnect);
+            if (shouldReconnect) start();
+        }
+    });
+    sock.ev.on('messages.upsert', async ({ messages }) => {
+        for (const m of messages) {
+            // Responde tanto si te escriben otros como si te escribes a ti mismo
+            if (m.key.fromMe && m.key.remoteJid !== '573244507219@s.whatsapp.net' && !m.key.remoteJid?.endsWith('@s.whatsapp.net')) {
+                // Si es tu propio mensaje a otro chat, no responder para no spamear, solo si es a ti mismo
+                if (m.key.remoteJid !== sock.user.id) continue;
+            }
+            await responder(sock, m);
+        }
+    });
+}
+start();

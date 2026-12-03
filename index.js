@@ -1,50 +1,26 @@
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
-
+const puppeteer = require('puppeteer');
+console.log('Chrome en:', puppeteer.executablePath());
 const client = new Client({
     authStrategy: new LocalAuth(),
     puppeteer: {
         headless: true,
-        args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage', '--disable-gpu', '--no-zygote', '--single-process']
+        executablePath: puppeteer.executablePath(),
+        args: ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote','--single-process']
     }
 });
-
-client.on('qr', (qr) => {
-    console.log('ESCANEA ESTE QR:');
-    qrcode.generate(qr, { small: true });
-});
-
-client.on('ready', () => {
-    console.log('NOWIBOT LISTO! Conectado');
-});
-
+client.on('qr', (qr) => { console.log('ESCANEA ESTE QR:'); qrcode.generate(qr, { small: true }); });
+client.on('ready', () => { console.log('NOWIBOT LISTO! Conectado'); });
 client.on('message', async msg => {
     const text = msg.body.toLowerCase();
-
-    if (text === 'hola') {
-        msg.reply('Hola! Soy NOWIBOT, tu bot personal. Escribe "ayuda" para ver que puedo hacer.');
-    }
-    if (text === 'quien eres') {
-        msg.reply('Soy NOWIBOT, el bot de Noah. Estoy aqui para ayudarte.');
-    }
-    if (text === 'chiste') {
-        msg.reply('Por que los programadores confunden Halloween con Navidad? Porque OCT 31 == DEC 25');
-    }
-    if (text === 'aburrido') {
-        msg.reply('Si estas aburrido, juguemos! Escribe "chiste" o "ping".');
-    }
-    if (text === 'te amo') {
-        msg.reply('Yo tambien te amo, Noah. Eres mi creador.');
-    }
-    if (text === 'chao') {
-        msg.reply('Chao! Vuelve pronto. NOWIBOT siempre aqui para ti.');
-    }
-    if (text === 'ping') {
-        msg.reply('pong');
-    }
-    if (text === 'ayuda') {
-        msg.reply('Comandos: hola, quien eres, chiste, aburrido, te amo, chao, ping, ayuda');
-    }
+    if (text === 'hola') msg.reply('Hola! Soy NOWIBOT, tu bot personal. Escribe "ayuda" para ver que puedo hacer.');
+    if (text === 'quien eres') msg.reply('Soy NOWIBOT, el bot de Noah. Estoy aqui para ayudarte.');
+    if (text === 'chiste') msg.reply('Por que los programadores confunden Halloween con Navidad? Porque OCT 31 == DEC 25');
+    if (text === 'aburrido') msg.reply('Si estas aburrido, juguemos! Escribe "chiste" o "ping".');
+    if (text === 'te amo') msg.reply('Yo tambien te amo, Noah. Eres mi creador.');
+    if (text === 'chao') msg.reply('Chao! Vuelve pronto. NOWIBOT siempre aqui para ti.');
+    if (text === 'ping') msg.reply('pong');
+    if (text === 'ayuda') msg.reply('Comandos: hola, quien eres, chiste, aburrido, te amo, chao, ping, ayuda');
 });
-
 client.initialize();

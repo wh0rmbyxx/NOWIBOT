@@ -2,32 +2,32 @@ const { Client, LocalAuth } = require('whatsapp-web.js');
 const puppeteer = require('puppeteer');
 const express = require('express');
 const app = express();
-app.get('/', (req, res) => res.send('NOWIBOT esta vivo!'));
+let ultimoCodigo = 'Todavia no hay codigo, espera 10 segundos y recarga';
+let ultimoTiempo = '';
+app.get('/', (req, res) => res.send('NOWIBOT esta vivo! Ve a /codigo para ver tu codigo'));
+app.get('/codigo', (req, res) => res.send('<h1 style="font-size:50px;text-align:center">' + ultimoCodigo + '</h1><p style="text-align:center">Generado: ' + ultimoTiempo + ' - Recarga la pagina para un codigo nuevo</p>'));
 app.listen(process.env.PORT || 3000, () => console.log('Servidor web listo'));
 console.log('Chrome en:', puppeteer.executablePath());
 const client = new Client({
-    authStrategy: new LocalAuth({ clientId: 'nowibot-v2' }),
+    authStrategy: new LocalAuth({ clientId: 'nowibot-v3' }),
     puppeteer: {
         headless: true,
         executablePath: puppeteer.executablePath(),
         args: ['--no-sandbox','--disable-setuid-sandbox','--disable-dev-shm-usage','--disable-gpu','--no-zygote','--single-process']
     }
 });
-let codigoPedido = false;
+async function pedirCodigo() {
+    try {
+        const codigo = await client.requestPairingCode('573244507219');
+        ultimoCodigo = codigo;
+        ultimoTiempo = new Date().toLocaleTimeString('es-CO', { timeZone: 'America/Bogota' });
+        console.log('TU CODIGO ES: ' + codigo);
+    } catch (e) { console.log('Error pidiendo codigo: ' + e.message); }
+}
 client.on('qr', async (qr) => {
     console.log('Generando codigo de vinculacion...');
-    if (!codigoPedido) {
-        codigoPedido = true;
-        try {
-            const codigo = await client.requestPairingCode('573244507219');
-            console.log('TU CODIGO ES: ' + codigo);
-            console.log('TU CODIGO ES: ' + codigo);
-            console.log('TU CODIGO ES: ' + codigo);
-        } catch (e) {
-            console.log('Error pidiendo codigo: ' + e.message);
-            codigoPedido = false;
-        }
-    }
+    await pedirCodigo();
+    setInterval(pedirCodigo, 25000);
 });
 client.on('ready', () => { console.log('NOWIBOT LISTO! Conectado'); });
 client.on('authenticated', () => { console.log('AUTENTICADO!'); });

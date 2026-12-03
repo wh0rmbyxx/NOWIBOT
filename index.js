@@ -6,18 +6,10 @@ const app = express();
 let codigoVinculacion = '';
 let estado = 'Iniciando...';
 let sock;
-let yaPidioCodigo = false;
 app.get('/', (req, res) => res.send('NOWIBOT esta vivo! Ve a /codigo'));
-app.get('/codigo', async (req, res) => {
-    if (!sock) return res.send('<h2>Bot iniciando, espera 20 seg y recarga</h2>');
-    if (sock.authState.creds.registered) return res.send('<h2>Ya esta vinculado!</h2>');
-    try {
-        estado = 'Generando codigo nuevo...';
-        codigoVinculacion = await sock.requestPairingCode('573244507219');
-        console.log('NUEVO CODIGO PEDIDO DESDE WEB: ' + codigoVinculacion);
-        estado = 'Codigo listo';
-        res.send('<h2 style="text-align:center">Tu codigo (tienes 30 seg para usarlo):</h2><h1 style="text-align:center;font-size:60px;letter-spacing:10px">' + codigoVinculacion + '</h1><p style="text-align:center">WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el numero de telefono<br>Si vence, recarga esta pagina y te da uno nuevo</p>');
-    } catch (e) { res.send('<h2>Error: ' + e.message + '</h2><p>Recarga en 10 seg</p>'); }
+app.get('/codigo', (req, res) => {
+    if (!codigoVinculacion) return res.send('<h2>Generando codigo... recarga en 10 seg (F5)</h2><p>' + estado + '</p>');
+    res.send('<h2 style="text-align:center">Tu codigo:</h2><h1 style="text-align:center;font-size:60px;letter-spacing:10px">' + codigoVinculacion + '</h1><p style="text-align:center">WhatsApp > Ajustes > Dispositivos vinculados > Vincular un dispositivo > Vincular con el numero de telefono<br>Usalo rapido, si vence recarga y espera que salga uno nuevo</p>');
 });
 app.listen(process.env.PORT || 3000, () => console.log('Servidor web listo'));
 async function responder(sock, msg) {
@@ -48,20 +40,26 @@ async function start() {
     const { state, saveCreds } = await useMultiFileAuthState('./auth');
     sock = makeWASocket({ auth: state, logger: pino({ level: 'silent' }), browser: ['NOWIBOT', 'Chrome', '1.0.0'], printQRInTerminal: false });
     sock.ev.on('creds.update', saveCreds);
+    // Pedir codigo INMEDIATAMENTE al iniciar, no esperar
+    if (!sock.authState.creds.registered) {
+        setTimeout(async () => {
+            try {
+                codigoVinculacion = await sock.requestPairingCode('573244507219');
+                console.log('CODIGO NUEVO: ' + codigoVinculacion);
+                estado = 'Codigo listo';
+            } catch (e) { console.log('Error codigo: ' + e.message); estado = 'Error: ' + e.message; }
+        }, 3000);
+    }
     sock.ev.on('connection.update', (u) => {
         const { connection, lastDisconnect } = u;
         if (connection === 'open') { console.log('NOWIBOT LISTO! Conectado'); estado = 'Conectado!'; codigoVinculacion = ''; }
         if (connection === 'close') {
             const code = lastDisconnect?.error?.output?.statusCode;
             console.log('Conexion cerrada codigo: ' + code);
-            if (code === DisconnectReason.loggedOut) { console.log('Sesion cerrada'); return; }
-            // Si aun no esta vinculado, NO reconectar rapido para no borrar el codigo
-            if (!sock.authState.creds.registered) {
-                console.log('Aun no vinculado, esperando que pidas codigo desde /codigo...');
-                setTimeout(() => { if (!sock.authState.creds.registered) start(); }, 60000);
-            } else {
-                setTimeout(start, 5000);
-            }
+            if (code === DisconnectReason.loggedOut) return;
+            console.log('Reconectando en 5 seg y generando codigo nuevo...');
+            codigoVinculacion = '';
+            setTimeout(start, 5000);
         }
     });
     sock.ev.on('messages.upsert', async ({ messages }) => {

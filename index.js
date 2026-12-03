@@ -1,6 +1,10 @@
 const { Client, LocalAuth } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const puppeteer = require('puppeteer');
+const express = require('express');
+const app = express();
+app.get('/', (req, res) => res.send('NOWIBOT esta vivo!'));
+app.listen(process.env.PORT || 3000, () => console.log('Servidor web listo'));
 console.log('Chrome en:', puppeteer.executablePath());
 const client = new Client({
     authStrategy: new LocalAuth(),
